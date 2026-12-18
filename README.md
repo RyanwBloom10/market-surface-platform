@@ -12,7 +12,7 @@ To run the app and see how the pipeline fits together, start with [HOWTO.md](HOW
 
 - **VOD.L timeseries.** Candles or a close line, date filter, SMA and EMA, Bollinger Bands, volume, 20-day realized vol, and an underwater drawdown curve. KPI cards show last price, period return, annualized vol, max drawdown, and average volume.
 - **Volatility surface.** Plotly 3D surface of moneyness × expiry × implied vol, plus a 2D smile with selectable expiries.
-- **Local insight agent.** `app/insights.py` writes a short brief from those same frames. It is on the two chart tabs and it prints in CI. A hosted model rewrites that brief only when `INSIGHT_LLM_API_KEY` and `INSIGHT_LLM_BASE_URL` are set. Those two names are stored as GitHub Actions secrets, not in this repository. Without them, the local brief is what you see.
+- **Local insight agent.** `app/insights.py` writes a short brief from those same frames. It is on the two chart tabs and it prints in CI. A hosted model rewrites that brief only when `INSIGHT_LLM_API_KEY` and `INSIGHT_LLM_BASE_URL` are set. Those two names are read from GitHub Actions secrets if configured. They are not in this repository. Without them, the local brief is what you see.
 - **Runtime tab.** CSV load time, row counts, schema sources, and pod name / namespace / node. In Kubernetes those three come from the Downward API.
 
 ## Pipeline
@@ -38,7 +38,7 @@ Job 4 runs on pushes to `main` only. Pull requests stop after the kind smoke tes
 
 SonarQube, coverage upload, a live market-data feed, Prometheus, Grafana, Argo CD, Datadog, Slack, and PagerDuty need accounts this repo does not have. Each one is a log note describing the command that would run if the token or server existed. Those notes do not claim the call succeeded.
 
-Pull requests also run two comment agents. The review agent posts one note on the diff when `INSIGHT_LLM_API_KEY` and `INSIGHT_LLM_BASE_URL` are set, and only looks for a root container, a probe that left `/_stcore/health`, a dropped CSV column, or a removed test. Without those secrets it prints that list and does not comment. If either startup CSV changes, the local analyst posts the VOD.L brief and the volatility brief. A failed CI run gets one failure note on the open pull request. These comments do not decide whether the build passes.
+Pull requests also run two comment agents. The review agent always posts one upserted comment. It looks only for a root container, a probe that left `/_stcore/health`, a dropped CSV column, or a removed test. If `INSIGHT_LLM_API_KEY` and `INSIGHT_LLM_BASE_URL` are set and the model answers, that review is the comment. If the secrets are unset, the call is rate-limited, or the call fails, a local check of the same diff is the comment. If either startup CSV changes, the local analyst posts the VOD.L brief and the volatility brief. A failed CI run gets one failure note on the open pull request. These comments do not decide whether the build passes.
 
 ## Layout
 
@@ -49,6 +49,8 @@ scripts/             CSV generator, manifest policy check, and PR/failure agents
 k8s/base             Deployment, Service, ConfigMap, HPA, PDB, NetworkPolicy
 k8s/overlays/ci      1 replica, imagePullPolicy Never, tag :ci
 k8s/overlays/prod    3 replicas, Ingress, ghcr.io image name
+k8s/policies         Kyverno ValidatingPolicy for the security baseline
+tests/               pytest suites for analytics, policy, and the PR agents
 .github/workflows/   ci-cd.yml, pr-agents.yml, failure-explainer.yml
 ```
 
