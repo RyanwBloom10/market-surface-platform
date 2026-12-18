@@ -1,0 +1,136 @@
+name: PR agents
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-agents-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-review:
+    name: PR review
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Collect the diff
+        run: |
+          git diff --unified=3 \
+            "${{ github.event.pull_request.base.sha }}" \
+            "${{ github.event.pull_request.head.sha }}" > /tmp/pr.diff
+
+      - name: Review the diff
+        env:
+          INSIGHT_LLM_API_KEY: ${{ secrets.INSIGHT_LLM_API_KEY }}
+          INSIGHT_LLM_BASE_URL: ${{ secrets.INSIGHT_LLM_BASE_URL }}
+          INSIGHT_LLM_MODEL: ${{ secrets.INSIGHT_LLM_MODEL }}
+        run: |
+          set +e
+          python scripts/pr_review.py /tmp/pr.diff > /tmp/review.md
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "post=true" >> "$GITHUB_OUTPUT"
+          elif [ "$code" -eq 2 ]; then
+            echo "post=false" >> "$GITHUB_OUTPUT"
+            cat /tmp/review.md
+          else
+            exit "$code"
+          fi
+        id: review
+
+      - name: Post the review
+        if: steps.review.outputs.post == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python scripts/upsert_comment.py \
+            --marker "<!-- market-surface-agent:pr-review -->" \
+            --pr "${{ github.event.pull_request.number }}" \
+            --body-file /tmp/review.md \
+            --post true
+
+  data-brief:
+    name: Data-change brief
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Detect CSV changes
+        id: csv
+        run: |
+          files=$(git diff --name-only \
+            "${{ github.event.pull_request.base.sha }}" \
+            "${{ github.event.pull_request.head.sha }}" \
+            -- data/vod_l_timeseries.csv data/vol_surface.csv)
+          echo "$files"
+          if [ -n "$files" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No startup CSV changed. Data brief was not posted."
+          fi
+
+      - name: Set up Python 3.12
+        if: steps.csv.outputs.changed == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install runtime dependencies
+        if: steps.csv.outputs.changed == 'true'
+        run: pip install -r requirements.txt
+
+      - name: Write the analyst brief
+        if: steps.csv.outputs.changed == 'true'
+        env:
+          INSIGHT_LLM_API_KEY: ${{ secrets.INSIGHT_LLM_API_KEY }}
+          INSIGHT_LLM_BASE_URL: ${{ secrets.INSIGHT_LLM_BASE_URL }}
+          INSIGHT_LLM_MODEL: ${{ secrets.INSIGHT_LLM_MODEL }}
+        run: |
+          {
+            echo "<!-- market-surface-agent:data-brief -->"
+            echo
+            echo "## Data brief"
+            echo
+            PYTHONPATH=. python -m app.insights
+          } > /tmp/brief.md
+
+      - name: Post the data brief
+        if: steps.csv.outputs.changed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python scripts/upsert_comment.py \
+            --marker "<!-- market-surface-agent:data-brief -->" \
+            --pr "${{ github.event.pull_request.number }}" \
+            --body-file /tmp/brief.md \
+            --post true

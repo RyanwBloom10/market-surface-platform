@@ -1,0 +1,33 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: market-surface-baseline
+spec:
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments"]
+  validations:
+    - expression: >-
+        object.spec.template.spec.securityContext.runAsNonRoot == true
+        && object.spec.template.spec.securityContext.runAsUser == 10001
+        && object.spec.template.spec.automountServiceAccountToken == false
+        && object.spec.template.spec.containers.all(c,
+          c.securityContext.readOnlyRootFilesystem == true
+          && c.securityContext.allowPrivilegeEscalation == false
+          && c.securityContext.capabilities.drop.exists(d, d == "ALL")
+          && c.livenessProbe.httpGet.path == "/_stcore/health"
+          && c.readinessProbe.httpGet.path == "/_stcore/health"
+          && c.startupProbe.httpGet.path == "/_stcore/health"
+          && has(c.resources.requests.cpu)
+          && has(c.resources.requests.memory)
+          && has(c.resources.limits.cpu)
+          && has(c.resources.limits.memory))
+      message: >-
+        App containers must run as non-root, use a read-only root filesystem,
+        drop all capabilities, set requests and limits, and probe /_stcore/health.

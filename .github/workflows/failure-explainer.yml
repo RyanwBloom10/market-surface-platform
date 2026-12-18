@@ -1,0 +1,73 @@
+name: Failure explainer
+
+on:
+  workflow_run:
+    workflows: ["CI/CD — Market Surface Platform"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  explain:
+    name: Explain the failed run
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download the failed log
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh run view "${{ github.event.workflow_run.id }}" \
+            --repo "${{ github.repository }}" \
+            --log-failed > /tmp/failed.log || true
+          if [ ! -s /tmp/failed.log ]; then
+            echo "The failed-log download was empty." > /tmp/failed.log
+          fi
+
+      - name: Explain the log
+        env:
+          INSIGHT_LLM_API_KEY: ${{ secrets.INSIGHT_LLM_API_KEY }}
+          INSIGHT_LLM_BASE_URL: ${{ secrets.INSIGHT_LLM_BASE_URL }}
+          INSIGHT_LLM_MODEL: ${{ secrets.INSIGHT_LLM_MODEL }}
+        run: |
+          python scripts/explain_failure.py /tmp/failed.log \
+            "${{ github.event.workflow_run.id }}" > /tmp/explain.md
+
+      - name: Find the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sha="${{ github.event.workflow_run.head_sha }}"
+          number=$(gh pr list --repo "${{ github.repository }}" --state open \
+            --search "$sha" --json number --jq '.[0].number')
+          echo "number=${number}" >> "$GITHUB_OUTPUT"
+          if [ -z "$number" ]; then
+            echo "No open pull request for ${sha}. The note is in this job log only."
+            cat /tmp/explain.md
+          fi
+
+      - name: Post the failure note
+        if: steps.pr.outputs.number != ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python scripts/upsert_comment.py \
+            --marker "<!-- market-surface-agent:failure-explain run=${{ github.event.workflow_run.id }} -->" \
+            --pr "${{ steps.pr.outputs.number }}" \
+            --body-file /tmp/explain.md \
+            --post true
