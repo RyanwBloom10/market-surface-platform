@@ -44,6 +44,7 @@ Each step below prints the missing account and the command that would run if tha
 | Coverage upload | `CODECOV_TOKEN` | Run `pytest --cov=app --cov-report=xml` and upload `coverage.xml`. pytest itself already fails the build on a failed test |
 | Live market data | A vendor API key | Download the latest VOD.L bars and refresh `data/vod_l_timeseries.csv`. The committed files are synthetic |
 | Prometheus | A Prometheus server | Scrape the app after the rollout and fail if the target is down. The smoke test today only checks `/_stcore/health` |
+| Grafana | A Grafana server | Open a dashboard of request rate, latency, and `/_stcore/health`. The app does not expose Prometheus metrics yet, so this would sit on the Prometheus scrape |
 | Argo CD | An Argo CD server and a long-running cluster | Set the `prod` image to the git SHA, sync `market-surface-prod`, and wait until the application is Synced and Healthy |
 | Datadog | `DATADOG_API_KEY` | `POST /api/v1/events` with the deploy title, tags, and image name |
 | Slack | `SLACK_WEBHOOK_URL` | Post a release message to `#platform-releases` |

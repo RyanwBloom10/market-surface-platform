@@ -89,6 +89,7 @@ Open the **Tooling placeholders** job on any Actions run. It prints one note per
 - coverage upload
 - a live market-data feed
 - Prometheus
+- Grafana
 - Argo CD
 - Datadog
 - Slack

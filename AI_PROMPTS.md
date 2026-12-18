@@ -34,7 +34,7 @@ The brief asked for AI to be used, and for the key prompts to be written down. C
 
 ### 6. DevSecOps CI/CD pipeline and honest tooling placeholders
 
-> Write `.github/workflows/ci-cd.yml` with pinned action/CLI versions. On every PR and push, run Ruff, Bandit, pytest, `python -m app.insights`, Hadolint, kubeconform `-strict`, `scripts/policy_check.py`, Kyverno, Docker build, and Trivy (`HIGH,CRITICAL`, non-blocking), followed by an ephemeral kind cluster deploy of `k8s/overlays/ci` and a live curl check against `/_stcore/health`. On pushes to `main` only, generate a Syft SBOM, push to GHCR, and keyless-sign/verify the digest with Cosign. Put unconnected enterprise tools (SonarQube, Codecov, live market data, Prometheus, Argo CD, Datadog, Slack, PagerDuty) into a dedicated Tooling placeholders job that logs what is missing and what would run—never faking a success.
+> Write `.github/workflows/ci-cd.yml` with pinned action/CLI versions. On every PR and push, run Ruff, Bandit, pytest, `python -m app.insights`, Hadolint, kubeconform `-strict`, `scripts/policy_check.py`, Kyverno, Docker build, and Trivy (`HIGH,CRITICAL`, non-blocking), followed by an ephemeral kind cluster deploy of `k8s/overlays/ci` and a live curl check against `/_stcore/health`. On pushes to `main` only, generate a Syft SBOM, push to GHCR, and keyless-sign/verify the digest with Cosign. Put unconnected enterprise tools (SonarQube, Codecov, live market data, Prometheus, Grafana, Argo CD, Datadog, Slack, PagerDuty) into a dedicated Tooling placeholders job that logs what is missing and what would run—never faking a success.
 
 ### 7. Non-blocking AI PR and failure agents
 

@@ -43,7 +43,7 @@ jobs:
           INSIGHT_LLM_MODEL: ${{ secrets.INSIGHT_LLM_MODEL }}
         run: |
           set +e
-          PYTHONPATH=. python scripts/pr_review.py /tmp/pr.diff > /tmp/review.md
+          python -m scripts.pr_review /tmp/pr.diff > /tmp/review.md
           code=$?
           set -e
           if [ "$code" -eq 0 ] || [ "$code" -eq 2 ]; then

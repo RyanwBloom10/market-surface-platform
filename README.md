@@ -32,11 +32,11 @@ flowchart LR
 | Image and YAML | hadolint, kubeconform, `scripts/policy_check.py`, Kyverno, trivy, image build |
 | Cluster | ephemeral kind, rollout, HTTP health check |
 | Release, main only | Syft SBOM artifact, push to GHCR, Cosign keyless signature and verify |
-| Placeholders, every run | Log notes for tools with no account: SonarQube, coverage upload, live market data, Prometheus, Argo CD, Datadog, Slack, PagerDuty |
+| Placeholders, every run | Log notes for tools with no account: SonarQube, coverage upload, live market data, Prometheus, Grafana, Argo CD, Datadog, Slack, PagerDuty |
 
 Job 4 runs on pushes to `main` only. Pull requests stop after the kind smoke test. The **Tooling placeholders** job runs on every pull request and every push. Open that job to read the notes, or read [PLACEHOLDERS.md](PLACEHOLDERS.md).
 
-SonarQube, coverage upload, a live market-data feed, Prometheus, Argo CD, Datadog, Slack, and PagerDuty need accounts this repo does not have. Each one is a log note describing the command that would run if the token or server existed. Those notes do not claim the call succeeded.
+SonarQube, coverage upload, a live market-data feed, Prometheus, Grafana, Argo CD, Datadog, Slack, and PagerDuty need accounts this repo does not have. Each one is a log note describing the command that would run if the token or server existed. Those notes do not claim the call succeeded.
 
 Pull requests also run two comment agents. The review agent posts one note on the diff when `INSIGHT_LLM_API_KEY` and `INSIGHT_LLM_BASE_URL` are set, and only looks for a root container, a probe that left `/_stcore/health`, a dropped CSV column, or a removed test. Without those secrets it prints that list and does not comment. If either startup CSV changes, the local analyst posts the VOD.L brief and the volatility brief. A failed CI run gets one failure note on the open pull request. These comments do not decide whether the build passes.
 
@@ -45,7 +45,7 @@ Pull requests also run two comment agents. The review agent posts one note on th
 ```text
 app/                 Streamlit UI, CSV loader, analytics, insight agent
 data/                vod_l_timeseries.csv, vol_surface.csv
-scripts/             CSV generator and manifest policy check
+scripts/             CSV generator, manifest policy check, and PR/failure agents
 k8s/base             Deployment, Service, ConfigMap, HPA, PDB, NetworkPolicy
 k8s/overlays/ci      1 replica, imagePullPolicy Never, tag :ci
 k8s/overlays/prod    3 replicas, Ingress, ghcr.io image name

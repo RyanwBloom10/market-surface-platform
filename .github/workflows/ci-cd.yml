@@ -268,6 +268,12 @@ jobs:
           echo "The kind smoke test only checks /_stcore/health."
           echo "With Prometheus this step would scrape the app and fail if the target was down after the rollout."
 
+      - name: "Note: Grafana is not connected"
+        run: |
+          echo "No Grafana dashboard was opened. There is no Grafana server."
+          echo "The app does not expose Prometheus metrics, and the kind smoke test only checks /_stcore/health."
+          echo "With Grafana pointed at Prometheus, a dashboard would show request rate, latency, and whether /_stcore/health stayed up."
+
       - name: "Note: Argo CD is not connected"
         run: |
           echo "Argo CD did not sync anything. There is no Argo CD server and no long-running cluster."

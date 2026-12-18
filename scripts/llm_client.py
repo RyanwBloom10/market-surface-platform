@@ -16,6 +16,7 @@ import urllib.request
 
 ATTEMPTS = 3
 MAX_RETRY_WAIT_SECONDS = 20
+last_error = ""
 
 
 def _retry_wait(error: urllib.error.HTTPError, attempt: int) -> int:
@@ -26,10 +27,13 @@ def _retry_wait(error: urllib.error.HTTPError, attempt: int) -> int:
 
 
 def chat(system: str, user: str, timeout: int = 25) -> str | None:
+    global last_error
+    last_error = ""
     api_key = os.getenv("INSIGHT_LLM_API_KEY", "").strip()
     base_url = os.getenv("INSIGHT_LLM_BASE_URL", "").strip().rstrip("/")
     model = os.getenv("INSIGHT_LLM_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
     if not api_key or not base_url:
+        last_error = "missing_secrets"
         return None
 
     endpoint = f"{base_url}/chat/completions"
@@ -57,6 +61,7 @@ def chat(system: str, user: str, timeout: int = 25) -> str | None:
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
                 body = json.loads(response.read().decode())
+            last_error = ""
             return str(body["choices"][0]["message"]["content"]).strip()
         except urllib.error.HTTPError as exc:
             if exc.code == 429 and attempt < ATTEMPTS - 1:
@@ -67,12 +72,15 @@ def chat(system: str, user: str, timeout: int = 25) -> str | None:
                 )
                 time.sleep(wait)
                 continue
+            last_error = "rate_limited" if exc.code == 429 else f"http_{exc.code}"
             print(
                 f"The model call failed (HTTP Error {exc.code}: {exc.reason}).",
                 file=sys.stderr,
             )
             return None
         except (urllib.error.URLError, KeyError, TimeoutError, json.JSONDecodeError) as exc:
+            last_error = "call_failed"
             print(f"The model call failed ({exc}).", file=sys.stderr)
             return None
+    last_error = "call_failed"
     return None
