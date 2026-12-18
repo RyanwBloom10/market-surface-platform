@@ -21,6 +21,8 @@ pip install -r requirements-dev.txt
 make run
 ```
 
+If `make` is not installed, run `streamlit run app/main.py` from the repo root instead. That command does not need `PYTHONPATH`.
+
 Open http://localhost:8501. Leave that terminal running. Stop it with Ctrl+C.
 
 What you should see:
@@ -35,7 +37,7 @@ The prices are synthetic. They are generated once by `scripts/generate_data.py` 
 
 On startup, `app/data_loader.py` reads both CSVs, checks the column names and types, and refuses a file that is empty, missing a column, has a blank number, or has a high below the close. The charts then call `app/analytics.py`. The text box on the chart tabs is `app/insights.py`, which describes the window from those same numbers. The SMA and EMA sentences use the same windows as the sliders.
 
-You do not need an API key to run this. A hosted model is used only when both `INSIGHT_LLM_API_KEY` and `INSIGHT_LLM_BASE_URL` are set in the environment. Those values are GitHub Actions secrets. They are not in the git history.
+You do not need an API key to run this. A hosted model is used only when both `INSIGHT_LLM_API_KEY` and `INSIGHT_LLM_BASE_URL` are set in the environment. Those values are read from GitHub Actions secrets if configured. They are not in the git history.
 
 ## 3. Run the checks the pipeline runs
 
@@ -69,7 +71,7 @@ That is the same site on port 8501, as user `10001`, with a read-only root files
 
 A second person does not have to approve. After those three are green, the pull request can be merged.
 
-A merge to `main` then runs job 4. That job writes a Syft SBOM, pushes `ghcr.io/ryanwbloom10/market-surface-platform:<git sha>`, and signs that digest with Cosign. `k8s/overlays/prod` is the shape that would be used on a long-running cluster. Nothing in this repo applies it. `market-surface.example.com` and the TLS secret name `market-surface-tls` are examples, and the overlay image tag `1.0.0` is the promotion name.
+A merge to `main` then runs job 4. That job writes a Syft SBOM, pushes `ghcr.io/ryanwbloom10/market-surface-platform:<git sha>`, and signs that digest with Cosign. On any `main` Actions run, `sbom.spdx.json` is under Artifacts in the `sbom` download. `k8s/overlays/prod` is the shape that would be used on a long-running cluster. Nothing in this repo applies it. `market-surface.example.com` and the TLS secret name `market-surface-tls` are examples, and the overlay image tag `1.0.0` is the promotion name.
 
 ## 5. What the other workflows do
 
@@ -77,7 +79,7 @@ These do not decide whether a pull request can merge.
 
 | Workflow | When | What you see |
 | --- | --- | --- |
-| PR review | Every pull request | One comment, and only if the model secrets are set. It looks for a root container, a probe that left `/_stcore/health`, a dropped CSV column, or a removed test. It does not comment on style. With the secrets unset, the job log lists that checklist and posts nothing. |
+| PR review | Every pull request | One upserted comment. It looks for a root container, a probe that left `/_stcore/health`, a dropped CSV column, or a removed test. It does not comment on style. If the model secrets are set and the model answers, that review is the comment. If the secrets are unset, the call is rate-limited, or the call fails, a local check of the same diff is the comment. |
 | Data brief | A pull request changes `data/vod_l_timeseries.csv` or `data/vol_surface.csv` | The same VOD.L and volatility brief the app shows, posted on the pull request. This uses the local analyst and does not need a model key. |
 | Failure note | The CI workflow fails | One comment on the open pull request. It reads the failed log and names the likely cause. It does not re-run the check. |
 

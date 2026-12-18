@@ -48,7 +48,7 @@ The brief asked for AI to be used, and for the key prompts to be written down. C
 
 ### 9. Edge-case and resilience hardening
 
-> Audit the repo for subtle failure modes and patch them: repair rounded OHLC highs/lows in `generate_data.py`, reject NaN/blank numeric CSV cells in `data_loader.py`, make direct `streamlit run app/main.py` work without exporting `PYTHONPATH`, add bounded retry/backoff on HTTP 429 in `scripts/llm_client.py` so rate-limit errors stay in job logs instead of posting as PR reviews, and update `make docker-run` to enforce `--read-only --tmpfs /tmp:size=64m`.
+> Audit the repo for subtle failure modes and patch them: repair rounded OHLC highs/lows in `generate_data.py`, reject NaN/blank numeric CSV cells in `data_loader.py`, make direct `streamlit run app/main.py` work without exporting `PYTHONPATH`, add bounded retry/backoff on HTTP 429 in `scripts/llm_client.py` so a rate-limited call falls back to the local diff check instead of posting a raw error, and update `make docker-run` to enforce `--read-only --tmpfs /tmp:size=64m`.
 
 ### 10. Doc-to-code consistency audit
 
