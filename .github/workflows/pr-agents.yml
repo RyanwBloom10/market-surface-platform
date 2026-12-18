@@ -43,14 +43,11 @@ jobs:
           INSIGHT_LLM_MODEL: ${{ secrets.INSIGHT_LLM_MODEL }}
         run: |
           set +e
-          python scripts/pr_review.py /tmp/pr.diff > /tmp/review.md
+          PYTHONPATH=. python scripts/pr_review.py /tmp/pr.diff > /tmp/review.md
           code=$?
           set -e
-          if [ "$code" -eq 0 ]; then
+          if [ "$code" -eq 0 ] || [ "$code" -eq 2 ]; then
             echo "post=true" >> "$GITHUB_OUTPUT"
-          elif [ "$code" -eq 2 ]; then
-            echo "post=false" >> "$GITHUB_OUTPUT"
-            cat /tmp/review.md
           else
             exit "$code"
           fi

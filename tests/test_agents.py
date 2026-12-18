@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import io
+import os
+import subprocess
+import sys
 import urllib.error
 from email.message import Message
+from pathlib import Path
 
 from scripts.explain_failure import explain_log
 from scripts.llm_client import chat
@@ -17,9 +21,10 @@ def test_pr_review_skips_without_a_model() -> None:
         "diff --git a/Dockerfile b/Dockerfile\n+USER root\n",
         complete=lambda _system, _user: None,
     )
-    assert should_post is False
+    assert should_post is True
     assert "/_stcore/health" in body
     assert "style" in body
+    assert "market-surface-agent:pr-review" in body
 
 
 def test_rate_limited_model_call_is_not_posted_as_a_review(monkeypatch) -> None:
@@ -42,8 +47,9 @@ def test_rate_limited_model_call_is_not_posted_as_a_review(monkeypatch) -> None:
         "diff --git a/README.md b/README.md\n+how to run\n",
         complete=lambda _system, _user: None,
     )
-    assert should_post is False
+    assert should_post is True
     assert "429" not in body
+    assert "market-surface-agent:pr-review" in body
 
 
 def test_pr_review_posts_the_model_text() -> None:
@@ -86,6 +92,25 @@ def test_plan_comment_updates_the_existing_marker() -> None:
     decision = plan_comment([(7, f"{marker}\nold")], marker, f"{marker}\n\nnew")
     assert decision["action"] == "update"
     assert decision["id"] == 7
+
+
+def test_pr_review_script_runs_the_way_actions_invokes_it() -> None:
+    env = os.environ.copy()
+    env.pop("INSIGHT_LLM_API_KEY", None)
+    env.pop("INSIGHT_LLM_BASE_URL", None)
+    env.pop("PYTHONPATH", None)
+    result = subprocess.run(
+        [sys.executable, "scripts/pr_review.py"],
+        input="diff --git a/README.md b/README.md\n+how to run\n",
+        text=True,
+        capture_output=True,
+        cwd=Path(__file__).resolve().parents[1],
+        env=env,
+        check=False,
+    )
+    assert "No module named" not in result.stderr
+    assert result.returncode == 0
+    assert "market-surface-agent:pr-review" in result.stdout
 
 
 def test_plan_comment_creates_when_the_marker_is_new() -> None:

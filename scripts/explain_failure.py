@@ -10,7 +10,10 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 
-from scripts.llm_client import chat
+try:
+    from scripts.llm_client import chat
+except ModuleNotFoundError:  # `python scripts/explain_failure.py` puts scripts/ on sys.path
+    from llm_client import chat
 
 SYSTEM_PROMPT = """You explain one failed GitHub Actions log for the Market Surface Platform.
 Use only the log excerpt. Say which job failed and the likely cause.

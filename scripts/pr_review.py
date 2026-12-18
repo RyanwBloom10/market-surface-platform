@@ -2,7 +2,7 @@
 
 The review looks only for a root container, a probe that left /_stcore/health,
 a dropped CSV column, or a removed test. Style comments are out of scope.
-Without an API key the script explains that and does not ask for a comment.
+The result is always written as a pull-request comment.
 """
 
 from __future__ import annotations
@@ -10,7 +10,10 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 
-from scripts.llm_client import chat
+try:
+    from scripts.llm_client import chat
+except ModuleNotFoundError:  # `python scripts/pr_review.py` puts scripts/ on sys.path
+    from llm_client import chat
 
 MAX_DIFF_CHARS = 60_000
 MARKER = "<!-- market-surface-agent:pr-review -->"
@@ -28,10 +31,10 @@ Do not mention formatting, naming, or style.
 Name the file for each finding. Stay under 8 sentences.
 """
 
-SKIP_NOTE = """PR review did not post a comment.
-INSIGHT_LLM_API_KEY or INSIGHT_LLM_BASE_URL is not set.
-With both secrets this step reads the pull request diff and posts one review.
-That review covers only:
+NO_MODEL_NOTE = """No hosted model review was returned.
+INSIGHT_LLM_API_KEY or INSIGHT_LLM_BASE_URL is not set, or the model call failed.
+The job log has the detail.
+This review covers only:
 - a container that runs as root
 - a probe that no longer calls /_stcore/health
 - a required CSV column removed
@@ -40,13 +43,18 @@ It does not comment on style.
 """
 
 
+def _comment(text: str) -> tuple[bool, str]:
+    body = f"{MARKER}\n\n## PR review\n\n{text.strip()}\n"
+    return True, body
+
+
 def review_diff(
     diff: str,
     complete: Callable[[str, str], str | None] | None = None,
 ) -> tuple[bool, str]:
-    """Return (should_post, markdown)."""
+    """Return (should_post, markdown). A review comment is posted either way."""
     if not diff.strip():
-        return False, "PR review did not post a comment. The diff is empty.\n"
+        return _comment("The diff is empty.")
 
     clipped = diff[:MAX_DIFF_CHARS]
     if len(diff) > MAX_DIFF_CHARS:
@@ -54,13 +62,10 @@ def review_diff(
 
     complete = chat if complete is None else complete
     text = complete(SYSTEM_PROMPT, clipped)
-    if text is None:
-        return False, SKIP_NOTE
-    if not text.strip():
-        return False, "PR review did not post a comment. The model returned an empty review.\n"
+    if text is None or not text.strip():
+        return _comment(NO_MODEL_NOTE)
 
-    body = f"{MARKER}\n\n## PR review\n\n{text.strip()}\n"
-    return True, body
+    return _comment(text)
 
 
 def main() -> None:
