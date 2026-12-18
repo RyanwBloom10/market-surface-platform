@@ -50,7 +50,7 @@ jobs:
         run: |
           echo "SonarQube did not run. This repo has no SONAR_TOKEN or Sonar project key."
           echo "Ruff, Bandit, and pytest above are the checks that actually ran."
-          echo "With a SonarCloud token for this private repo, this step would:"
+          echo "With a SonarCloud token and project key, this step would:"
           echo "  - run sonar-scanner against app/, scripts/, and tests/"
           echo "  - upload coverage from pytest --cov"
           echo "  - wait for the quality gate (bugs, vulnerabilities, coverage) and fail the job on a red gate"
@@ -230,10 +230,54 @@ jobs:
             --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
             "${REF}"
 
+      - name: "Note: unconnected release tools"
+        run: |
+          echo "Argo CD, Datadog, Slack, and the other unconnected tools are printed in the Tooling placeholders job."
+          echo "Those notes run on pull requests as well. This release job runs only on main."
+
+  tooling-placeholders:
+    name: Tooling placeholders
+    runs-on: ubuntu-latest
+    steps:
+      - name: What this job is
+        run: |
+          echo "These steps are placeholders. Each one names a tool this repo does not have an account for."
+          echo "A note means the call was not made. It does not mean the call succeeded."
+          echo "The checks that do run are Ruff, Bandit, pytest, Hadolint, kubeconform, Kyverno, Trivy, the kind health check, and, on main, Syft, GHCR, and Cosign."
+
+      - name: "Note: SonarQube is not connected"
+        run: |
+          echo "SonarQube did not run. SONAR_TOKEN and a Sonar project key are not configured."
+          echo "With those, this step would run sonar-scanner on app/, scripts/, and tests/, upload pytest coverage, and fail on a red quality gate."
+
+      - name: "Note: coverage upload is not connected"
+        run: |
+          echo "No coverage report was uploaded. CODECOV_TOKEN is not configured."
+          echo "pytest runs in job 1 and fails the build on a failed test. It does not publish a coverage percentage."
+          echo "With a Codecov token this step would run pytest --cov=app --cov-report=xml and upload coverage.xml."
+
+      - name: "Note: live market data is not connected"
+        run: |
+          echo "No market-data vendor was called. The app reads the committed CSVs in data/."
+          echo "Those files are synthetic. They are not a live VOD.L quote."
+          echo "With a vendor key this step would download the latest VOD.L bars and refresh data/vod_l_timeseries.csv before the image build."
+
+      - name: "Note: Prometheus is not connected"
+        run: |
+          echo "No metrics were scraped. There is no Prometheus server."
+          echo "The kind smoke test only checks /_stcore/health."
+          echo "With Prometheus this step would scrape the app and fail if the target was down after the rollout."
+
+      - name: "Note: Grafana is not connected"
+        run: |
+          echo "No Grafana dashboard was opened. There is no Grafana server."
+          echo "The app does not expose Prometheus metrics, and the kind smoke test only checks /_stcore/health."
+          echo "With Grafana pointed at Prometheus, a dashboard would show request rate, latency, and whether /_stcore/health stayed up."
+
       - name: "Note: Argo CD is not connected"
         run: |
           echo "Argo CD did not sync anything. There is no Argo CD server and no long-running cluster."
-          echo "The kind job already applied k8s/overlays/ci and checked /_stcore/health."
+          echo "The kind job applies k8s/overlays/ci and checks /_stcore/health."
           echo "With an Argo CD server, this step would:"
           echo "  - set k8s/overlays/prod image to ghcr.io/ryanwbloom10/market-surface-platform:${GITHUB_SHA}"
           echo "  - commit that tag only on a release branch, not on every push"
@@ -252,4 +296,10 @@ jobs:
         run: |
           echo "No Slack message was sent. SLACK_WEBHOOK_URL is not configured."
           echo "With an incoming webhook this step would POST to #platform-releases:"
-          echo "  Deployed market-surface-platform ${GITHUB_SHA} to GHCR after the kind health check."
+          echo "  Deployed market-surface-platform ${GITHUB_SHA} after the kind health check."
+
+      - name: "Note: PagerDuty is not connected"
+        run: |
+          echo "No PagerDuty incident was opened or resolved. PAGERDUTY_ROUTING_KEY is not configured."
+          echo "A failed kind health check already fails job 3."
+          echo "With a routing key this step would send a resolve event after a green smoke test, and a trigger event if that check failed."

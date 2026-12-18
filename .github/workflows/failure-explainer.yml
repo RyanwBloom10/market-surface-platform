@@ -43,7 +43,7 @@ jobs:
           INSIGHT_LLM_BASE_URL: ${{ secrets.INSIGHT_LLM_BASE_URL }}
           INSIGHT_LLM_MODEL: ${{ secrets.INSIGHT_LLM_MODEL }}
         run: |
-          python scripts/explain_failure.py /tmp/failed.log \
+          python -m scripts.explain_failure /tmp/failed.log \
             "${{ github.event.workflow_run.id }}" > /tmp/explain.md
 
       - name: Find the pull request

@@ -1,71 +1,66 @@
 # AI usage and prompt log
 
-The brief asked for AI to be used, and for the key prompts to be written down. No paid API key is stored in this repo, and CI does not call a hosted model.
+The brief asked for AI to be used, and for the key prompts to be written down. CI runs with no paid API key. No key is stored in this repo.
 
-## Tools
+## Tools and subscriptions
 
 | Tool | Role | Paid? |
 | --- | --- | --- |
-| Gemini | Architecture and the phased plan: Streamlit + Plotly, Kustomize base/overlays, and a kind smoke test | Existing chat. No extra subscription for this repo |
-| Optional OpenAI-compatible chat API | Rewrites the on-screen brief only when `INSIGHT_LLM_API_KEY` and `INSIGHT_LLM_BASE_URL` are set | Not used in CI. No key is committed |
+| Gemini | Architecture plan and the file tree | Existing chat. No extra subscription for this repo |
+| Cursor | Coding assistant that applied the prompts below | Included with the editor. No API key is committed |
+| OpenAI-compatible chat API | Optional rewrite of the local brief when `INSIGHT_LLM_API_KEY` and `INSIGHT_LLM_BASE_URL` are set | Not required to run CI. No key is committed |
 
-The running app has a local analyst (`app/insights.py`) that writes a VOD.L brief and a volatility-surface brief from the startup CSVs. CI prints that brief with `python -m app.insights`. Manifests are checked with `scripts/policy_check.py` and a Kyverno `ValidatingPolicy`. Pushes to `main` build an SBOM with Syft, push the image to GHCR, and sign it with Cosign. SonarQube, Argo CD, Datadog, and Slack are log notes only: each one says which account is missing and what the step would run if that account existed.
+## Part A: Core build prompts
 
-## Key prompts
+### 1. Architecture
 
-### 1. Challenge
+> Plan a GitHub repo for a containerized market viewer built with Streamlit and Plotly. On startup, read two committed CSVs: a VOD.L OHLCV timeseries and an implied volatility surface. Do not call a live market-data API. Progress the Kubernetes deployment as far as possible without paying for a cluster by using Kustomize (base, overlays/ci, overlays/prod) and testing it inside GitHub Actions on an ephemeral kind cluster. Break the build into app, container, manifests, and CI, and propose the file tree.
 
-> Please create a github repo, with actions, that contains a docker file, a deployment for k8s (can be a mock — please progress it as much as possible without paying for an actual k8s cluster), a streamlit or dash application that can display a surface or a timeseries (e.g. vod.ln or any pricing timeseries), reading it from csv file on startup. Add placeholders for any tooling you want to implement. Mock any other functionality by printing a message on the action's logs. Use AI as much as possible and include key prompts. Add as many features as possible, but don't spend more than 2 hours.
+### 2. Deterministic data, validation, and tests
 
-### 2. Architecture
+> Write a deterministic Python generator (`numpy.random.default_rng` with a fixed seed) for ~520 business days of synthetic VOD.L OHLCV bars and an 8×15 implied volatility surface grid. Write a startup CSV loader with strict schema and domain validation (missing columns, empty files, non-positive vol, inverted OHLC bounds, duplicate expiry/moneyness points) plus pytest unit tests.
 
-> Create a 2-hour plan for a GitHub repo with GitHub Actions, a Dockerfile, a K8s deployment progressed as far as possible without paying for a cluster, a Streamlit app displaying a pricing timeseries (e.g. VOD.L) and surface loaded from CSV on startup, plus placeholders for static analysis and enterprise CI/CD tooling.
+### 3. Modular Streamlit application
 
-Outcome: deterministic CSVs, a three-tab Streamlit app, a non-root image, Kustomize `base` / `ci` / `prod`, and a kind cluster in GitHub Actions that curls `/_stcore/health`.
+> Build a three-tab Streamlit + Plotly app that loads and validates both CSVs once on startup. Tab 1: candlestick/line toggle, date filter, SMA/EMA sliders, Bollinger Bands, volume, 20-day rolling volatility, underwater drawdown, and 5 KPI cards. Tab 2: 3D implied volatility surface and multi-tenor 2D smile slice. Tab 3: CSV load latency, row counts, and Kubernetes Downward API metadata (`POD_NAME`, `POD_NAMESPACE`, `NODE_NAME`).
 
-### 3. Data, app, and tests
+### 4. Local insight agent with optional LLM enrichment
 
-> Generate a deterministic Python script for VOD.L OHLCV timeseries and a 3D implied volatility surface CSV, a modular Streamlit + Plotly app (`data_loader.py`, `analytics.py`, `main.py`) with startup CSV validation and a Kubernetes diagnostics tab, and a pytest suite.
+> Add a deterministic local market analyst (`app/insights.py`) that summarizes the active VOD.L window (respecting the chart's SMA/EMA sliders) and the volatility surface, and can also run from CLI in CI. If `INSIGHT_LLM_API_KEY` and `INSIGHT_LLM_BASE_URL` are set, optionally call an OpenAI-compatible `/chat/completions` endpoint to rewrite the brief while preserving numeric observations; if unset or failing, fall back cleanly to the local brief without committing any secrets.
 
-Notes kept in the implementation:
+### 5. Hardened multi-stage container and Kubernetes manifests
 
-- `numpy.random.default_rng` with a fixed seed, so the CSVs do not change between machines.
-- OHLC rows are repaired after rounding so a 2-decimal high cannot print below the close.
-- The loader rejects a missing column, an inverted high, an empty file, a non-positive vol, and a duplicate expiry/moneyness point.
-- `make run` and the image both set `PYTHONPATH` so `app` imports cleanly.
+> Write a multi-stage `python:3.12-slim` Dockerfile running as UID 10001 with `HOME=/tmp`, Streamlit file watcher disabled, no apt/curl, and a Python stdlib `HEALTHCHECK` against `http://127.0.0.1:8501/_stcore/health`. Pair it with Kustomize base, `overlays/ci`, and `overlays/prod` manifests enforcing non-root execution, `readOnlyRootFilesystem: true` with an `/tmp` emptyDir, `capabilities.drop: [ALL]`, `automountServiceAccountToken: false`, resource requests/limits, startup/readiness/liveness probes, HPA, PDB, NetworkPolicy, and a matching Kyverno ValidatingPolicy plus a local Python policy check.
 
-### 4. Image and manifests
+### 6. DevSecOps CI/CD pipeline and honest tooling placeholders
 
-> Generate a hardened multi-stage Python 3.12 Dockerfile and Kustomize base, ci, and prod overlays with a non-root securityContext, a read-only root filesystem, Downward API env vars, probes on `/_stcore/health`, HPA, PDB, NetworkPolicy, and Ingress.
+> Write `.github/workflows/ci-cd.yml` with pinned action/CLI versions. On every PR and push, run Ruff, Bandit, pytest, `python -m app.insights`, Hadolint, kubeconform `-strict`, `scripts/policy_check.py`, Kyverno, Docker build, and Trivy (`HIGH,CRITICAL`, non-blocking), followed by an ephemeral kind cluster deploy of `k8s/overlays/ci` and a live curl check against `/_stcore/health`. On pushes to `main` only, generate a Syft SBOM, push to GHCR, and keyless-sign/verify the digest with Cosign. Put unconnected enterprise tools (SonarQube, Codecov, live market data, Prometheus, Grafana, Argo CD, Datadog, Slack, PagerDuty) into a dedicated Tooling placeholders job that logs what is missing and what would run—never faking a success.
 
-Notes kept in the implementation:
+### 7. Non-blocking AI PR and failure agents
 
-- No `apt-get` and no `curl` in the runtime image. The Docker `HEALTHCHECK` uses the Python standard library.
-- `HOME=/tmp`, Streamlit’s file watcher is off, and the pod mounts an `emptyDir` at `/tmp`.
-- Memory limit is 1Gi.
-- The CI overlay sets `imagePullPolicy: Never`, one replica, and HPA min=max=1.
-- ConfigMap generators set `disableNameSuffixHash: true` so the Deployment’s `envFrom` name stays `market-surface-config`.
-- Prod image name is `ghcr.io/ryanwbloom10/market-surface-platform`. The release job only prints the push command.
+> Add two non-gating workflows: `pr-agents.yml` and `failure-explainer.yml`. Include (1) a narrowly scoped PR diff reviewer that checks only for root containers, probes leaving `/_stcore/health`, removed required CSV columns, or deleted tests (skipping style), (2) a CSV-change detector that posts the local market brief on PRs touching `data/*.csv`, and (3) a `workflow_run` failure explainer that summarizes failed CI logs on the open PR. Use hidden HTML comment markers to upsert a single comment per agent instead of stacking comments, and unit-test all scripts with mocked HTTP responses.
 
-### 5. Pipeline
+## Part B: Debugging, verification, and hardening prompts
 
-> Generate `.github/workflows/ci-cd.yml` running Ruff, Bandit, Pytest, Hadolint, Kubeconform, Trivy, an ephemeral kind deploy of `k8s/overlays/ci`, and a curl of `/_stcore/health`.
+### 8. Fixing real kind and GHCR CI failures
 
-Notes kept in the implementation:
+> Fix three issues hit during CI verification: (1) pin the CI overlay HPA to `minReplicas: 1` / `maxReplicas: 1` so it cannot scale onto a node lacking the local kind image, (2) add `disableNameSuffixHash: true` to `configMapGenerator` so `envFrom` stays bound to `market-surface-config`, and (3) disable Buildx default provenance attestations (`--provenance=false` / `BUILDX_NO_DEFAULT_ATTESTATIONS=1`) so GHCR accepts the manifest push before Cosign signs the digest.
 
-- `kubectl` is installed before `kubeconform`.
-- The kind cluster name is `market-surface-ci` on both create and `kind load`.
-- The smoke test retries port-forward and dumps pod status on failure.
-- Trivy reports HIGH and CRITICAL findings and does not fail the job (`exit-code: 0`).
-- Kyverno, Syft, the GHCR push, and Cosign run for real. SonarQube, Argo CD, Datadog, and Slack are notes that describe the missing account and the call that would be made.
+### 9. Edge-case and resilience hardening
+
+> Audit the repo for subtle failure modes and patch them: repair rounded OHLC highs/lows in `generate_data.py`, reject NaN/blank numeric CSV cells in `data_loader.py`, make direct `streamlit run app/main.py` work without exporting `PYTHONPATH`, add bounded retry/backoff on HTTP 429 in `scripts/llm_client.py` so rate-limit errors stay in job logs instead of posting as PR reviews, and update `make docker-run` to enforce `--read-only --tmpfs /tmp:size=64m`.
+
+### 10. Doc-to-code consistency audit
+
+> Audit `README.md`, `HOWTO.md`, `PLACEHOLDERS.md`, and `AI_PROMPTS.md` against `Makefile` and `.github/workflows/ci-cd.yml`. Ensure every documented command, security flag, real check, and placeholder log note matches actual repo behavior with zero stale claims.
 
 ## How to turn on a hosted model later
 
 ```bash
-export INSIGHT_LLM_BASE_URL="https://api.example.com/v1"
+export INSIGHT_LLM_BASE_URL="https://api.openai.com/v1"
 export INSIGHT_LLM_API_KEY="..."
-export INSIGHT_LLM_MODEL="your-model"
+export INSIGHT_LLM_MODEL="gpt-4o-mini"
 python -m app.insights
 ```
 
-The local brief is computed first. The hosted model is only asked to rewrite it, and the numeric observations from the CSV stay attached. If the call errors, the UI keeps the local brief and records the failure.
+The local brief is computed first. The hosted model is only asked to rewrite it, and the numeric observations from the CSV stay attached. If the call errors, the local brief is what remains. `https://api.openai.com/v1` is the value when the key is an OpenAI key. The client posts to `{BASE_URL}/chat/completions`.

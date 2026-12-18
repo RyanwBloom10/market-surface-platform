@@ -38,7 +38,12 @@ class MarketInsightAgent:
 
     source_name = "local-analyst-agent"
 
-    def timeseries_brief(self, ohlcv: pd.DataFrame) -> MarketBrief:
+    def timeseries_brief(
+        self,
+        ohlcv: pd.DataFrame,
+        short_window: int = 20,
+        long_window: int = 50,
+    ) -> MarketBrief:
         if ohlcv.empty:
             return MarketBrief(
                 title="VOD.L session brief",
@@ -48,7 +53,7 @@ class MarketInsightAgent:
             )
 
         metrics = compute_metrics(ohlcv)
-        enriched = enrich_timeseries(ohlcv)
+        enriched = enrich_timeseries(ohlcv, short_window=short_window, long_window=long_window)
         last = enriched.iloc[-1]
         last_close = float(last["close"])
         sma = float(last["sma_short"])

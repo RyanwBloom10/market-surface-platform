@@ -47,6 +47,23 @@ def test_load_timeseries_csv_missing_column_raises(tmp_path: Path) -> None:
         load_timeseries_csv(csv_file)
 
 
+def test_load_timeseries_rejects_missing_numeric(tmp_path: Path) -> None:
+    csv_file = tmp_path / "missing.csv"
+    pd.DataFrame(
+        {
+            "date": ["2026-01-01"],
+            "open": [100.0],
+            "high": [101.0],
+            "low": [99.0],
+            "close": [100.0],
+            "volume": [None],
+        }
+    ).to_csv(csv_file, index=False)
+
+    with pytest.raises(DataValidationError, match="missing date or numeric"):
+        load_timeseries_csv(csv_file)
+
+
 def test_load_timeseries_rejects_inverted_high(tmp_path: Path) -> None:
     csv_file = tmp_path / "inverted.csv"
     pd.DataFrame(
@@ -81,6 +98,21 @@ def test_load_vol_surface_csv_and_pivot(tmp_path: Path) -> None:
     assert matrix.loc[30, 0.9] == pytest.approx(28.5)
 
 
+def test_load_vol_surface_rejects_missing_implied_vol(tmp_path: Path) -> None:
+    csv_file = tmp_path / "missing-vol.csv"
+    pd.DataFrame(
+        {
+            "expiry_days": [30],
+            "strike": [75.0],
+            "moneyness": [1.0],
+            "implied_vol": [None],
+        }
+    ).to_csv(csv_file, index=False)
+
+    with pytest.raises(DataValidationError, match="missing numeric"):
+        load_vol_surface_csv(csv_file)
+
+
 def test_load_vol_surface_rejects_duplicate_grid(tmp_path: Path) -> None:
     csv_file = tmp_path / "dup.csv"
     pd.DataFrame(
@@ -109,6 +141,23 @@ def test_compute_metrics_return_and_drawdown(sample_timeseries_df: pd.DataFrame)
     assert metrics.period_return_pct == pytest.approx(10.0)
     assert metrics.max_drawdown_pct == pytest.approx(-7.69, abs=0.02)
     assert metrics.avg_daily_volume == 1250.0
+
+
+def test_insight_agent_uses_the_requested_windows() -> None:
+    frame = pd.DataFrame(
+        {
+            "date": pd.date_range("2026-01-01", periods=5, freq="B"),
+            "open": [20.0, 20.0, 20.0, 10.0, 12.0],
+            "high": [21.0, 21.0, 21.0, 11.0, 13.0],
+            "low": [19.0, 19.0, 19.0, 9.0, 11.0],
+            "close": [20.0, 20.0, 20.0, 10.0, 12.0],
+            "volume": [1000, 1000, 1000, 1000, 1000],
+        }
+    )
+    agent = MarketInsightAgent()
+    short = agent.timeseries_brief(frame, short_window=2, long_window=2)
+    long = agent.timeseries_brief(frame, short_window=5, long_window=5)
+    assert short.observations[0] != long.observations[0]
 
 
 def test_insight_agent_describes_up_move(sample_timeseries_df: pd.DataFrame) -> None:

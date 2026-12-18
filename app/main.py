@@ -5,15 +5,22 @@ from __future__ import annotations
 import os
 import platform
 import socket
+import sys
+from pathlib import Path
 
-import pandas as pd
-import plotly.graph_objects as go
-import streamlit as st
-from plotly.subplots import make_subplots
+# `streamlit run app/main.py` puts app/ on sys.path, not the repo root.
+_ROOT = Path(__file__).resolve().parents[1]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
 
-from app.analytics import compute_metrics, enrich_timeseries, pivot_vol_surface
-from app.data_loader import DatasetBundle, load_all_datasets
-from app.insights import MarketInsightAgent
+import pandas as pd  # noqa: E402
+import plotly.graph_objects as go  # noqa: E402
+import streamlit as st  # noqa: E402
+from plotly.subplots import make_subplots  # noqa: E402
+
+from app.analytics import compute_metrics, enrich_timeseries, pivot_vol_surface  # noqa: E402
+from app.data_loader import DatasetBundle, load_all_datasets  # noqa: E402
+from app.insights import MarketInsightAgent  # noqa: E402
 
 st.set_page_config(
     page_title="Market Surface Platform",
@@ -70,7 +77,7 @@ def render_timeseries_tab(bundle: DatasetBundle, agent: MarketInsightAgent) -> N
 
     enriched = enrich_timeseries(filtered, short_window=short_win, long_window=long_win)
     metrics = compute_metrics(filtered)
-    brief = agent.timeseries_brief(filtered)
+    brief = agent.timeseries_brief(filtered, short_window=short_win, long_window=long_win)
 
     c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric("Last Close (VOD.L)", f"{metrics.last_close:.2f}p")
