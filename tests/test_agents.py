@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import io
+import urllib.error
+from email.message import Message
+
 from scripts.explain_failure import explain_log
+from scripts.llm_client import chat
 from scripts.pr_review import review_diff
 from scripts.upsert_comment import plan_comment
 
@@ -15,6 +20,30 @@ def test_pr_review_skips_without_a_model() -> None:
     assert should_post is False
     assert "/_stcore/health" in body
     assert "style" in body
+
+
+def test_rate_limited_model_call_is_not_posted_as_a_review(monkeypatch) -> None:
+    monkeypatch.setenv("INSIGHT_LLM_API_KEY", "test-key")
+    monkeypatch.setenv("INSIGHT_LLM_BASE_URL", "https://api.example.com/v1")
+    monkeypatch.setattr("scripts.llm_client.time.sleep", lambda _seconds: None)
+
+    def rate_limited(request, timeout=25):
+        raise urllib.error.HTTPError(
+            request.full_url,
+            429,
+            "Too Many Requests",
+            hdrs=Message(),
+            fp=io.BytesIO(),
+        )
+
+    monkeypatch.setattr("scripts.llm_client.urllib.request.urlopen", rate_limited)
+    assert chat("system", "diff") is None
+    should_post, body = review_diff(
+        "diff --git a/README.md b/README.md\n+how to run\n",
+        complete=lambda _system, _user: None,
+    )
+    assert should_post is False
+    assert "429" not in body
 
 
 def test_pr_review_posts_the_model_text() -> None:

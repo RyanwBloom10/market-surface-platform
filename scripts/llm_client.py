@@ -1,15 +1,28 @@
 """Small OpenAI-compatible chat client shared by the PR agents.
 
 Uses INSIGHT_LLM_API_KEY and INSIGHT_LLM_BASE_URL. Returns None when those
-are unset so callers can leave a note instead of posting a fake review.
+are unset, or when the model call fails, so callers can leave a note instead
+of posting the error as if it were a review.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import sys
+import time
 import urllib.error
 import urllib.request
+
+ATTEMPTS = 3
+MAX_RETRY_WAIT_SECONDS = 20
+
+
+def _retry_wait(error: urllib.error.HTTPError, attempt: int) -> int:
+    header = error.headers.get("Retry-After") if error.headers else None
+    if header and header.isdigit():
+        return min(int(header), MAX_RETRY_WAIT_SECONDS)
+    return min(2**attempt, MAX_RETRY_WAIT_SECONDS)
 
 
 def chat(system: str, user: str, timeout: int = 25) -> str | None:
@@ -40,9 +53,26 @@ def chat(system: str, user: str, timeout: int = 25) -> str | None:
         },
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
-            body = json.loads(response.read().decode())
-        return str(body["choices"][0]["message"]["content"]).strip()
-    except (urllib.error.URLError, KeyError, TimeoutError, json.JSONDecodeError) as exc:
-        return f"The model call failed ({exc}). No review was inferred from it."
+    for attempt in range(ATTEMPTS):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
+                body = json.loads(response.read().decode())
+            return str(body["choices"][0]["message"]["content"]).strip()
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429 and attempt < ATTEMPTS - 1:
+                wait = _retry_wait(exc, attempt)
+                print(
+                    f"The model call was rate limited (HTTP 429). Retrying in {wait}s.",
+                    file=sys.stderr,
+                )
+                time.sleep(wait)
+                continue
+            print(
+                f"The model call failed (HTTP Error {exc.code}: {exc.reason}).",
+                file=sys.stderr,
+            )
+            return None
+        except (urllib.error.URLError, KeyError, TimeoutError, json.JSONDecodeError) as exc:
+            print(f"The model call failed ({exc}).", file=sys.stderr)
+            return None
+    return None

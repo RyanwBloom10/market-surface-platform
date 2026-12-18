@@ -1,7 +1,7 @@
 """Fail the build when rendered manifests miss the platform security baseline.
 
-This is the in-repo stand-in for a cluster admission policy. CI still prints a
-Kyverno/OPA placeholder afterwards. The placeholder is not what gates the job.
+CI also applies k8s/policies/baseline.yaml with the Kyverno CLI. This script
+fails the job when a rendered Deployment misses the same baseline.
 """
 
 from __future__ import annotations

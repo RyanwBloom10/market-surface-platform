@@ -24,7 +24,7 @@ docker-build:
 	docker build -t market-surface-platform:local .
 
 docker-run:
-	docker run --rm -p 8501:8501 market-surface-platform:local
+	docker run --rm --read-only --tmpfs /tmp:size=64m -p 8501:8501 market-surface-platform:local
 
 k8s-validate:
 	kubectl kustomize k8s/overlays/ci >/dev/null

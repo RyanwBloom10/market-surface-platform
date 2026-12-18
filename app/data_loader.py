@@ -47,6 +47,9 @@ def load_timeseries_csv(path: str | Path) -> pd.DataFrame:
     for col in ("open", "high", "low", "close", "volume"):
         df[col] = pd.to_numeric(df[col], errors="raise")
 
+    if df["date"].isna().any() or df[["open", "high", "low", "close", "volume"]].isna().any().any():
+        raise DataValidationError("Timeseries has missing date or numeric values")
+
     if (df["high"] < df[["open", "close", "low"]].max(axis=1)).any():
         raise DataValidationError("Timeseries high is below open, close, or low")
     if (df["low"] > df[["open", "close", "high"]].min(axis=1)).any():
@@ -66,6 +69,9 @@ def load_vol_surface_csv(path: str | Path) -> pd.DataFrame:
 
     for col in ("expiry_days", "strike", "moneyness", "implied_vol"):
         df[col] = pd.to_numeric(df[col], errors="raise")
+
+    if df[["expiry_days", "strike", "moneyness", "implied_vol"]].isna().any().any():
+        raise DataValidationError("Volatility surface has missing numeric values")
 
     if (df["implied_vol"] <= 0).any():
         raise DataValidationError("Volatility surface implied_vol must be positive")
